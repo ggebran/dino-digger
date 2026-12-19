@@ -287,14 +287,20 @@ func _update_brush() -> void:
 	var r := GameData.dig_radius()
 	brush.global_position = hit.position
 	brush.scale = Vector3.ONE * r
+	brush_mat.albedo_color = brush_color(hit)
+
+
+## Brush tint for a dig target. Example: aiming at a camp path gives blue.
+func brush_color(hit: Dictionary) -> Color:
 	var mat := world.material_at(hit.position - hit.normal * 0.4)
 	var hard := mat == GameData.MAT_BEDROCK or (mat == GameData.MAT_ROCK and not GameData.can_break_rock())
+	if world.zone_at(hit.position) != "":
+		return Color(0.3, 0.6, 1.0, 0.16)    # blue: protected ground
 	if hard:
-		brush_mat.albedo_color = Color(1, 0.3, 0.2, 0.14)      # red: can't dig this
-	elif GameData.tank_full():
-		brush_mat.albedo_color = Color(1, 0.65, 0.1, 0.14)     # orange: tank full
-	else:
-		brush_mat.albedo_color = Color(1, 1, 1, 0.1)
+		return Color(1, 0.3, 0.2, 0.14)      # red: can't dig this
+	if GameData.tank_full():
+		return Color(1, 0.65, 0.1, 0.14)     # orange: tank full
+	return Color(1, 1, 1, 0.1)
 
 
 func _can_dig() -> bool:
@@ -343,6 +349,11 @@ func _dig_once() -> void:
 		if GameData.tank_full():
 			Sfx.play("collect")
 			_warn(TANK_FULL_MSG)
+	elif res.protected:
+		if _warn_cd <= 0.0:
+			Sfx.play("error")
+		var zone := world.zone_at(hit.position)
+		_warn("Protected ground: %s. Dig somewhere else." % (zone if zone != "" else "camp"))
 	elif res.blocked:
 		sparks.global_position = hit.position
 		sparks.restart()
@@ -398,6 +409,10 @@ func _update_hover() -> void:
 		elif tag.begins_with("museum:"):
 			var s := GameData.species_by_id(tag.split(":")[1])
 			text = "[E] Mount %s bones" % s.name
+	if text == "":
+		var hit := _dig_hit()
+		if not hit.is_empty() and world.zone_at(hit.position) != "":
+			text = "No digging: %s" % world.zone_at(hit.position)
 	hud.set_prompt(text)
 
 

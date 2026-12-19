@@ -63,6 +63,9 @@ static func sifting_shed(parent: Node3D, ground_y: float) -> Node3D:
 	for i in 3:
 		LowPoly.cyl(n, 0.22, 0.18, 0.4, LowPoly.mat(Color(0.35, 0.37, 0.4), 0.5), Vector3(1.0 + i * 0.5, 0.2, 2.0), 8)
 	LowPoly.box(n, Vector3(1.4, 0.9, 0.9), LowPoly.mat(wood2), Vector3(0, 2.0, 1.9), Vector3(-20, 0, 0))
+	LowPoly.solid_cyl(n, 0.8, 0.8, Vector3(-2.0, 0.4, 1.6))           # heaps and buckets are solid
+	LowPoly.solid_cyl(n, 0.5, 0.55, Vector3(2.1, 0.28, 1.7))
+	LowPoly.solid(n, Vector3(1.5, 0.4, 0.5), Vector3(1.5, 0.2, 2.0))
 	LowPoly.lamp(n, Vector3(0, 2.6, 0.3), 8.0, 1.1)
 	return n
 
@@ -97,6 +100,8 @@ static func trading_post(parent: Node3D, ground_y: float) -> Node3D:
 	var crate := LowPoly.mat(Color(0.6, 0.45, 0.25))
 	LowPoly.box(n, Vector3(0.8, 0.8, 0.8), crate, Vector3(-2.2, 0.4, 1.0))
 	LowPoly.box(n, Vector3(0.6, 0.6, 0.6), crate, Vector3(-2.2, 1.1, 1.0), Vector3(0, 20, 0))
+	LowPoly.solid(n, Vector3(4.6, 2.2, 0.45), Vector3(0, 1.1, 2.15))   # shelves
+	LowPoly.solid(n, Vector3(0.85, 1.4, 0.85), Vector3(-2.2, 0.7, 1.0))   # crates
 	LowPoly.lamp(n, Vector3(0, 2.6, 0.2), 8.0, 1.1)
 	return n
 
@@ -143,6 +148,8 @@ static func workshop(parent: Node3D, ground_y: float) -> Node3D:
 	LowPoly.cyl(n, 0.35, 0.35, 0.9, barrel, Vector3(-2.3, 0.45, 0.3), 10)
 	LowPoly.box(n, Vector3(0.4, 0.5, 0.3), LowPoly.mat(Color(0.2, 0.2, 0.22), 0.4), Vector3(1.9, 0.25, 0.9))
 	LowPoly.box(n, Vector3(0.7, 0.2, 0.32), LowPoly.mat(Color(0.2, 0.2, 0.22), 0.4), Vector3(1.9, 0.6, 0.9))
+	LowPoly.solid(n, Vector3(0.75, 0.9, 1.55), Vector3(-2.3, 0.45, -0.1))   # barrels
+	LowPoly.solid(n, Vector3(0.7, 0.7, 0.35), Vector3(1.9, 0.35, 0.9))      # anvil
 	LowPoly.lamp(n, Vector3(0, 2.7, 0.2), 8.0, 1.1, Color(1.0, 0.85, 0.65))
 	return n
 
@@ -208,6 +215,7 @@ static func campsite(parent: Node3D, ground_y: float) -> void:
 	tent.size = Vector3(3.2, 2.2, 3.6)
 	LowPoly.mesh(n, tent, LowPoly.mat(Color(0.78, 0.5, 0.24)), Vector3(-0.5, 1.1, 5.0))
 	LowPoly.box(n, Vector3(0.9, 1.4, 0.05), LowPoly.mat(Color(0.25, 0.15, 0.08)), Vector3(-0.5, 0.7, 3.19))
+	LowPoly.solid(n, Vector3(3.0, 2.0, 3.4), Vector3(-0.5, 1.0, 5.0))      # tent
 	# Campfire: ring of stones, logs, emissive embers and a flickering light.
 	for i in 8:
 		var a := TAU * i / 8.0
@@ -220,9 +228,12 @@ static func campsite(parent: Node3D, ground_y: float) -> void:
 	var fire := LowPoly.lamp(n, Vector3(0, 1.0, 0), 10.0, 1.6, Color(1.0, 0.6, 0.3))
 	fire.name = "FireLight"
 	fire.set_meta("flicker", true)
+	LowPoly.solid_cyl(n, 0.95, 0.5, Vector3(0, 0.25, 0))                 # fire ring
 	# Logs to sit on.
 	LowPoly.cyl(n, 0.22, 0.22, 1.6, logm, Vector3(0, 0.22, -1.7), 7, Vector3(0, 0, 90))
 	LowPoly.cyl(n, 0.22, 0.22, 1.6, logm, Vector3(1.7, 0.22, 0.2), 7, Vector3(90, 0, 0))
+	LowPoly.solid(n, Vector3(1.6, 0.44, 0.44), Vector3(0, 0.22, -1.7))
+	LowPoly.solid(n, Vector3(0.44, 0.44, 1.6), Vector3(1.7, 0.22, 0.2))
 
 
 static func paths_and_lanterns(parent: Node3D, ground_y: float) -> void:
@@ -232,5 +243,5 @@ static func paths_and_lanterns(parent: Node3D, ground_y: float) -> void:
 	LowPoly.box(parent, Vector3(3, 0.02, 9), dirt, Vector3(0, y, 37.5))
 	LowPoly.box(parent, Vector3(26, 0.02, 2.2), dirt, Vector3(-6, y, 41.2))
 	LowPoly.box(parent, Vector3(22, 0.02, 2.2), dirt, Vector3(14, y, 41.2))
-	for p in [Vector3(-2.2, 0, 39.5), Vector3(-9.0, 0, 40.0), Vector3(7.0, 0, 40.0), Vector3(16.0, 0, 40.0), Vector3(29.0, 0, 40.0)]:
+	for p in SurfaceHub.LANTERNS:
 		LowPoly.lantern_post(parent, p + Vector3(0, ground_y, 0))

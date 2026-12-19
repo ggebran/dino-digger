@@ -24,7 +24,7 @@ func _ready() -> void:
 	world.name = "VoxelWorld"
 	add_child(world)
 	world.generate(WORLD_SEED)
-	world.build_chunks()
+	world.build_chunks(true)
 
 	spawner = FossilSpawner.new()
 	spawner.name = "FossilSpawner"
@@ -33,6 +33,7 @@ func _ready() -> void:
 
 	hub = SurfaceHub.new()
 	hub.name = "SurfaceHub"
+	hub.world = world
 	add_child(hub)
 	hub.build()
 

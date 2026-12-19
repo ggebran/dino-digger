@@ -1,9 +1,12 @@
-## Surface Camp: flat ground around the dig site, the camp buildings
+## Surface Camp: the outer ground ring past the diggable map, the camp buildings
 ## (scripts/world/camp_buildings.gd), the stations inside them, the camp
 ## NPCs (scripts/npc/) and the day/night Atmosphere (scripts/world/).
 ## Every station is a StaticBody3D tagged with a "station" meta value; the
 ## player's interaction ray reads that tag. Example: looking at the counter in
 ## the Trading Post and pressing [E] finds meta "sell" and opens the Sell Box.
+## The camp stands on diggable voxel ground, so every building, path and
+## lantern is registered as a protected no-dig zone (see _protect_camp), and
+## Nature / Wildlife / Weather (scripts/world/) fill the land around it.
 class_name SurfaceHub
 extends Node3D
 
@@ -15,8 +18,13 @@ const PEDESTAL_Z := 47.0
 ## Banner colour per species, hung on the museum's back wall.
 const BANNERS := [Color(0.55, 0.2, 0.15), Color(0.25, 0.4, 0.25), Color(0.2, 0.3, 0.5), Color(0.5, 0.4, 0.15), Color(0.35, 0.15, 0.35)]
 
+var world: VoxelWorld
 var npc_director: NpcDirector
 var atmosphere: Atmosphere
+var landmarks: Landmarks
+var nature: Nature
+var wildlife: Wildlife
+var weather: Weather
 var _pedestals := {}   # species id -> {"ghost": [Node3D], "solid": [Node3D], "label": Label3D}
 
 
@@ -32,7 +40,15 @@ func build() -> void:
 	_station("sell", CampBuildings.TRADING + Vector3(0, GROUND_Y, -1.9), CampBuildings.sell_counter(), Vector3(3.2, 1.3, 0.9))
 	_station("workbench", CampBuildings.WORKSHOP + Vector3(-0.4, GROUND_Y, 0.3), _bench_model(), Vector3(2.2, 1.6, 1.2))
 	_museum()
-	_decor()
+	_protect_camp()
+	landmarks = Landmarks.new()
+	landmarks.name = "Landmarks"
+	add_child(landmarks)
+	landmarks.build(world)
+	nature = Nature.new()
+	nature.name = "Nature"
+	add_child(nature)
+	nature.build(world)
 	npc_director = NpcDirector.new()
 	npc_director.name = "NpcDirector"
 	add_child(npc_director)
@@ -41,6 +57,14 @@ func build() -> void:
 	atmosphere.name = "Atmosphere"
 	add_child(atmosphere)
 	atmosphere.setup(get_parent())
+	weather = Weather.new()
+	weather.name = "Weather"
+	add_child(weather)
+	weather.setup(atmosphere, nature)
+	wildlife = Wildlife.new()
+	wildlife.name = "Wildlife"
+	add_child(wildlife)
+	wildlife.setup(world, atmosphere)
 	GameData.museum_changed.connect(_refresh_pedestal)
 	for s in GameData.SPECIES:
 		_refresh_pedestal(s.id)
@@ -103,15 +127,44 @@ func _label(parent: Node3D, text: String, pos: Vector3) -> Label3D:
 
 # ---------------------------------------------------------------- ground
 
-## Four slabs around the 64x64 dig volume, leaving the hole for the voxels.
+## The voxel ground covers X/Z -96..96; these four slabs carry the grass on
+## out to the horizon past the boundary fence (not diggable).
 func _ground() -> void:
-	var grass := _mat(Color(0.36, 0.55, 0.25))
+	var grass := _mat(VoxelChunk.GRASS)
 	var t := 4.0
 	var cy := GROUND_Y - t * 0.5
-	_solid_box(Vector3(200, t, 68), Vector3(0, cy, -66), grass)
-	_solid_box(Vector3(200, t, 68), Vector3(0, cy, 66), grass)
-	_solid_box(Vector3(68, t, 64), Vector3(-66, cy, 0), grass)
-	_solid_box(Vector3(68, t, 64), Vector3(66, cy, 0), grass)
+	var e := float(-VoxelWorld.MIN.x)   # 96
+	var far := 260.0
+	_solid_box(Vector3(far * 2.0, t, far - e), Vector3(0, cy, -(e + far) * 0.5), grass)
+	_solid_box(Vector3(far * 2.0, t, far - e), Vector3(0, cy, (e + far) * 0.5), grass)
+	_solid_box(Vector3(far - e, t, e * 2.0), Vector3(-(e + far) * 0.5, cy, 0), grass)
+	_solid_box(Vector3(far - e, t, e * 2.0), Vector3((e + far) * 0.5, cy, 0), grass)
+
+
+## Every camp structure as a no-dig rectangle [name, centre X/Z, size], with
+## ~0.6 m to spare so the cut next to a wall doesn't undermine it. Example:
+## digging at the Workshop door hits "Workshop" and the HUD says so; one step
+## outside the margin the ground digs normally.
+const CAMP_ZONES := [
+	["Sifting Shed", Vector2(-13.0, 44.6), Vector2(7.6, 6.6)],
+	["Trading Post", Vector2(-4.5, 46.0), Vector2(7.6, 7.4)],
+	["Workshop", Vector2(3.5, 46.4), Vector2(7.4, 6.8)],
+	["Dino Museum", Vector2(22.5, 47.6), Vector2(32.6, 11.6)],
+	["Campsite", Vector2(-19.8, 43.2), Vector2(6.4, 10.0)],
+	["Camp path", Vector2(0.0, 37.5), Vector2(4.2, 10.2)],
+	["Camp path", Vector2(-6.0, 41.2), Vector2(27.2, 3.4)],
+	["Camp path", Vector2(14.0, 41.2), Vector2(23.2, 3.4)],
+]
+const LANTERNS := [Vector3(-2.2, 0, 39.5), Vector3(-9.0, 0, 40.0), Vector3(7.0, 0, 40.0), Vector3(16.0, 0, 40.0), Vector3(29.0, 0, 40.0)]
+
+
+func _protect_camp() -> void:
+	if world == null:
+		return
+	for z in CAMP_ZONES:
+		world.protect_rect(z[0], z[1], z[2])
+	for p in LANTERNS:
+		world.protect_circle("Lantern post", Vector2(p.x + 0.25, p.z), 0.9)
 
 
 func _bounds() -> void:
@@ -201,6 +254,13 @@ func _museum() -> void:
 		cs.shape = sh
 		cs.position = Vector3(0, 0.2, 0)
 		body.add_child(cs)
+		# The mounted skeleton is solid too (you walk around it, not through).
+		var skel_cs := CollisionShape3D.new()
+		var skel_sh := BoxShape3D.new()
+		skel_sh.size = Vector3(2.6, 2.4, 1.4)
+		skel_cs.shape = skel_sh
+		skel_cs.position = Vector3(0, 1.6, 0)
+		body.add_child(skel_cs)
 		# A tall trigger-only box above the base so the skeleton is clickable too.
 		var hit := Area3D.new()
 		hit.collision_layer = 4
@@ -251,36 +311,3 @@ func _refresh_pedestal(species_id: String) -> void:
 	var status := "COMPLETE!" if n == 5 else "%d / 5 bones" % n
 	ped.label.text = "%s (%s)\n%s" % [s.name, s.rarity, status]
 	ped.label.modulate = Color.GOLD if n == 5 else Color(1, 0.95, 0.8)
-
-
-# ---------------------------------------------------------------- decor
-
-func _decor() -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 77
-	var trunk := _mat(Color(0.4, 0.27, 0.15))
-	var leaves := _mat(Color(0.2, 0.42, 0.2))
-	var placed := 0
-	while placed < 60:
-		var p := Vector3(rng.randf_range(-90, 90), GROUND_Y, rng.randf_range(-90, 90))
-		var in_dig := absf(p.x) < 36 and absf(p.z) < 36
-		var in_camp := p.x > -25 and p.x < 42 and p.z > 32 and p.z < 58
-		if in_dig or in_camp:
-			continue
-		placed += 1
-		var t := Node3D.new()
-		t.position = p
-		var h := rng.randf_range(3.0, 6.0)
-		var tc := CylinderMesh.new()
-		tc.top_radius = 0.2
-		tc.bottom_radius = 0.3
-		tc.height = h
-		tc.radial_segments = 6
-		_mesh(t, tc, trunk, Vector3(0, h * 0.5, 0))
-		var cone := CylinderMesh.new()
-		cone.top_radius = 0.0
-		cone.bottom_radius = rng.randf_range(1.5, 2.5)
-		cone.height = h
-		cone.radial_segments = 7
-		_mesh(t, cone, leaves, Vector3(0, h * 1.1, 0))
-		add_child(t)
