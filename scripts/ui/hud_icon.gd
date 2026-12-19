@@ -75,6 +75,14 @@ func _draw() -> void:
 		"dot":
 			draw_circle(c, s * 0.36, INK)
 			draw_circle(c, s * 0.28, tint)
+		"sun":
+			for i in 8:
+				var a := TAU * i / 8.0
+				draw_line(c + Vector2(cos(a), sin(a)) * s * 0.3, c + Vector2(cos(a), sin(a)) * s * 0.45, Color(0.85, 0.55, 0.1), w)
+			draw_circle(c, s * 0.24, Color(0.95, 0.7, 0.15))
+		"moon":
+			draw_circle(c, s * 0.36, Color(0.3, 0.35, 0.55))
+			draw_circle(c + Vector2(s * 0.14, -s * 0.1), s * 0.3, JournalTheme.PAPER)
 		"cross":
 			draw_circle(c, 3.0, Color(0, 0, 0, 0.6))
 			draw_circle(c, 1.8, Color(1, 0.97, 0.88))

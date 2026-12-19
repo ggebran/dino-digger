@@ -38,6 +38,8 @@ var _layer_dot: HudIcon
 var _tool_icon: HudIcon
 var _tool: Label
 var _museum: Label
+var _clock: Label
+var _clock_icon: HudIcon
 var _tank_bar: ProgressBar
 var _tank_label: Label
 var _jet_bar: ProgressBar
@@ -170,6 +172,9 @@ func _build_left_card() -> void:
 	_depth = r[1]
 	_layer_dot = HudIcon.make("dot", 14)
 	r[0].add_child(_layer_dot)
+	r = _row(v, "sun")
+	_clock = r[1]
+	_clock_icon = r[2]
 	r = _row(v, "shovel")
 	_tool = r[1]
 	_tool_icon = r[2]
@@ -320,6 +325,10 @@ func _process(delta: float) -> void:
 		GameData.dig_strength(), GameData.dig_radius()]
 	_museum.text = "%d/5 skeletons  ·  %d/25 bones" % [GameData.museum_count(), GameData.parts_mounted()]
 	_jet_bar.value = 100.0 * GameData.jet_fuel / GameData.jet_capacity()
+	var atmo: Atmosphere = player.hub.atmosphere if player.hub else null
+	if atmo:
+		_clock.text = atmo.clock_text()
+		_clock_icon.kind = "moon" if atmo.is_night() else "sun"
 	var r := player.scanner_reading
 	_scan_row.visible = GameData.levels["scanner"] > 0
 	if r.is_empty():

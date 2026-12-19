@@ -16,6 +16,7 @@ const PEDESTAL_Z := 47.0
 const BANNERS := [Color(0.55, 0.2, 0.15), Color(0.25, 0.4, 0.25), Color(0.2, 0.3, 0.5), Color(0.5, 0.4, 0.15), Color(0.35, 0.15, 0.35)]
 
 var npc_director: NpcDirector
+var atmosphere: Atmosphere
 var _pedestals := {}   # species id -> {"ghost": [Node3D], "solid": [Node3D], "label": Label3D}
 
 
@@ -36,6 +37,10 @@ func build() -> void:
 	npc_director.name = "NpcDirector"
 	add_child(npc_director)
 	npc_director.build(self, GROUND_Y)
+	atmosphere = Atmosphere.new()
+	atmosphere.name = "Atmosphere"
+	add_child(atmosphere)
+	atmosphere.setup(get_parent())
 	GameData.museum_changed.connect(_refresh_pedestal)
 	for s in GameData.SPECIES:
 		_refresh_pedestal(s.id)

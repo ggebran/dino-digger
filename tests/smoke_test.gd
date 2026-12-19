@@ -174,6 +174,18 @@ func _ready() -> void:
 	check(curator.is_speaking() and curator.last_line.contains("Velociraptor"), "curator reacts to mounted bone: \"%s\"" % curator.last_line)
 	p.station_used.emit("npc:mechanic")
 	check(npcs["mechanic"].is_speaking(), "talking to the mechanic: \"%s\"" % npcs["mechanic"].last_line)
+	var atmo: Atmosphere = hub.atmosphere
+	var t_before := atmo.time_of_day
+	var fog_surface := atmo._env.fog_density
+	p.global_position = Vector3(-9, -12.4, -5)
+	w.dig(Vector3(-9, -12, -5), 2.5, 9.0, true)
+	for i in 60:
+		await get_tree().process_frame
+	check(atmo.underground > 0.5 and atmo._env.fog_density > fog_surface * 4.0, "cave fog underground (%.3f vs %.3f)" % [atmo._env.fog_density, fog_surface])
+	check(atmo.time_of_day > t_before, "day/night clock advances (%s)" % atmo.clock_text())
+	atmo.time_of_day = 0.0
+	await get_tree().process_frame
+	check(atmo.is_night() and atmo._sun.light_energy < 0.3, "midnight is dark")
 	p.global_position = Vector3(0, 0.6, 37)
 
 	# HUD modals.
