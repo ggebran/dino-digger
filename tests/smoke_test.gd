@@ -152,6 +152,30 @@ func _ready() -> void:
 	check(absf(w.sample_density(Vector3(5, -2, 5)) - d_before) < 0.001, "terrain restored")
 	check(GameData.museum["raptor"][0], "museum restored")
 
+	# Camp buildings, NPCs and atmosphere.
+	var hub: SurfaceHub = main.hub
+	for b in ["SiftingShed", "TradingPost", "Workshop", "Museum"]:
+		check(hub.has_node(b), "building %s built" % b)
+	var npcs: Dictionary = hub.npc_director.npcs
+	check(npcs.size() == 3, "3 camp NPCs spawned")
+	var curator: CampNpc = npcs["curator"]
+	p.global_position = curator.global_position + Vector3(3.0, 0.9, -1.0)
+	p.velocity = Vector3.ZERO
+	for i in 40:
+		await get_tree().process_frame
+	var to_player := p.camera.global_position - curator.global_position
+	to_player.y = 0.0
+	var facing := -curator.global_transform.basis.z
+	check(facing.dot(to_player.normalized()) > 0.9, "curator turns to face the player")
+	GameData.backpack.clear()
+	GameData.add_to_backpack("fossil:raptor:1")
+	p.station_used.emit("museum:raptor")
+	await get_tree().process_frame
+	check(curator.is_speaking() and curator.last_line.contains("Velociraptor"), "curator reacts to mounted bone: \"%s\"" % curator.last_line)
+	p.station_used.emit("npc:mechanic")
+	check(npcs["mechanic"].is_speaking(), "talking to the mechanic: \"%s\"" % npcs["mechanic"].last_line)
+	p.global_position = Vector3(0, 0.6, 37)
+
 	# HUD modals.
 	main.hud.open_modal("workbench")
 	await get_tree().process_frame

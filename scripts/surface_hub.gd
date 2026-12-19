@@ -15,6 +15,7 @@ const PEDESTAL_Z := 47.0
 ## Banner colour per species, hung on the museum's back wall.
 const BANNERS := [Color(0.55, 0.2, 0.15), Color(0.25, 0.4, 0.25), Color(0.2, 0.3, 0.5), Color(0.5, 0.4, 0.15), Color(0.35, 0.15, 0.35)]
 
+var npc_director: NpcDirector
 var _pedestals := {}   # species id -> {"ghost": [Node3D], "solid": [Node3D], "label": Label3D}
 
 
@@ -31,6 +32,10 @@ func build() -> void:
 	_station("workbench", CampBuildings.WORKSHOP + Vector3(-0.4, GROUND_Y, 0.3), _bench_model(), Vector3(2.2, 1.6, 1.2))
 	_museum()
 	_decor()
+	npc_director = NpcDirector.new()
+	npc_director.name = "NpcDirector"
+	add_child(npc_director)
+	npc_director.build(self, GROUND_Y)
 	GameData.museum_changed.connect(_refresh_pedestal)
 	for s in GameData.SPECIES:
 		_refresh_pedestal(s.id)
