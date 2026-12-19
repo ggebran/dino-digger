@@ -120,7 +120,7 @@ func _arm(pos: Vector3, sleeve: Material, skin: Material) -> Node3D:
 
 func _build_labels() -> void:
 	_tag = Label3D.new()
-	_tag.text = "%s\n%s" % [display_name, role]
+	_tag.text = "%s\n%s  ·  [E] Talk" % [display_name, role]
 	_tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_tag.font_size = 40
 	_tag.pixel_size = 0.004

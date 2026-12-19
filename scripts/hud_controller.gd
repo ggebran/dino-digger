@@ -373,7 +373,7 @@ func set_prompt(text: String) -> void:
 	if _prompt.text == text:
 		return
 	_prompt.text = text
-	_prompt_box.visible = text != "" and state == "play"
+	_prompt_box.visible = text != "" and state == "play" and not modal_open
 	_prompt_box.reset_size()
 	_prompt_box.offset_left = -_prompt_box.get_combined_minimum_size().x * 0.5
 	_prompt_box.offset_right = _prompt_box.get_combined_minimum_size().x * 0.5
