@@ -8,7 +8,7 @@ const SIZE := 16
 const GRASS := Color(0.36, 0.55, 0.25)   # matches the surface slabs
 const GRASS_ABOVE := -0.8
 
-var coord: Vector3i               # chunk coordinate (0..3, 0..2, 0..3)
+var coord: Vector3i               # chunk coordinate (0..11, 0..2, 0..11)
 var world                         # VoxelWorld (untyped to avoid a cyclic class reference)
 var body: StaticBody3D
 var shape: CollisionShape3D
@@ -25,6 +25,12 @@ func setup(p_world, p_coord: Vector3i, mat: Material) -> void:
 	shape = CollisionShape3D.new()
 	body.add_child(shape)
 	add_child(body)
+
+
+## Drops the mesh and collider (a chunk that is solid all the way through).
+func clear() -> void:
+	mesh = null
+	shape.shape = null
 
 
 ## Marching cubes over this chunk's 16^3 cells.

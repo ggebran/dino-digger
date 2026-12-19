@@ -40,6 +40,18 @@ func _ready() -> void:
 	await _shot("9_camp_night", Vector3(-3, 0.35, 34), PI + 0.35, -0.05)
 	main.hub.atmosphere.time_of_day = 0.4
 	await _shot("4_quarry", Vector3(0, 0.35, 27), 0.0, -0.45)
+	# The wider world: signpost, road + truck, pond, meadows, groves.
+	await _shot("10_signpost", Vector3(-1.5, 0.35, 36.5), -0.35, -0.1)
+	await _shot("11_road_truck", Vector3(-30, 0.35, 32), PI * 0.5 + 0.25, -0.08)
+	await _shot("12_pond", Vector3(-30, 0.35, 16), PI * 0.5 - 0.3, -0.12)
+	await _shot("13_meadow", Vector3(40, 0.35, -10), -0.6, -0.02)
+	main.hub.weather.gust()
+	await _shot("15_fence", Vector3(60, 0.35, 80), 0.3, -0.02)
+	# Dig next to the Workshop: the hole stops at the protected edge.
+	p.global_position = Vector3(10, 0.35, 34)
+	for i in 8:
+		main.world.dig(Vector3(4.0 + i * 0.5, -1.0, 41.6 - 3.5), 1.6, 6.0, true)
+	await _shot("16_protected_edge", Vector3(4.5, 0.35, 33.5), PI, -0.35)
 	# Tunnel: dig a corridor and stand in it.
 	var w: VoxelWorld = main.world
 	for i in 30:

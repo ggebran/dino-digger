@@ -107,7 +107,7 @@ func _ready() -> void:
 	# Hard gate: solid rock without pickaxe.
 	var rock := w.dig(Vector3(0, -38, 0), 1.3, 1.0, false)
 	check(rock.removed == 0.0 and rock.blocked, "solid rock blocked without pickaxe")
-	var edge := w.dig(Vector3(-32, -20, 0), 1.3, 9.0, true)
+	var edge := w.dig(Vector3(VoxelWorld.MIN.x, -20, 0), 1.3, 9.0, true)
 	check(edge.blocked, "bedrock edge blocked")
 	var soft := w.dig(Vector3(0, -20, -10), 1.3, 1.0, false)
 	var top := w.dig(Vector3(10, -5, -10), 1.3, 1.0, false)
@@ -188,6 +188,11 @@ func _ready() -> void:
 	check(atmo.is_night() and atmo._sun.light_energy < 0.3, "midnight is dark")
 	p.global_position = Vector3(0, 0.6, 37)
 
+	await _collision_checks(p, w, hub)
+	await _no_dig_checks(p, w, hub)
+	await _living_world_checks(p, w, hub)
+	p.global_position = Vector3(0, 0.6, 37)
+
 	# HUD modals.
 	main.hud.open_modal("workbench")
 	await get_tree().process_frame
@@ -202,3 +207,138 @@ func _ready() -> void:
 		await get_tree().process_frame
 	print("RESULT: %s (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	get_tree().quit(fails)
+
+
+# ---------------------------------------------------------------- collision
+
+## True if a solid, non-terrain body overlaps the point.
+func _solid_at(pos: Vector3) -> bool:
+	var q := PhysicsPointQueryParameters3D.new()
+	q.position = pos
+	q.collision_mask = 1
+	for hit in main.get_world_3d().direct_space_state.intersect_point(q, 8):
+		if not (hit.collider.get_parent() is VoxelChunk):
+			return true
+	return false
+
+
+func _walk(p: PlayerController, from: Vector3, yaw: float, frames: int) -> void:
+	p.global_position = from
+	p.velocity = Vector3.ZERO
+	p.rotation.y = yaw
+	p.head.rotation.x = 0.0
+	Input.action_press("move_forward")
+	for i in frames:
+		await get_tree().physics_frame
+	Input.action_release("move_forward")
+	await get_tree().physics_frame
+
+
+func _collision_checks(p: PlayerController, w: VoxelWorld, hub: SurfaceHub) -> void:
+	var g := SurfaceHub.GROUND_Y
+	var nat: Nature = hub.nature
+	var props := {
+		"Trading Post wall": CampBuildings.TRADING + Vector3(-2.95, g + 1.0, 0),
+		"Workshop barrels": CampBuildings.WORKSHOP + Vector3(-2.3, g + 0.4, -0.1),
+		"tent": Vector3(-20.0, g + 0.8, 45.5),
+		"campfire ring": Vector3(-19.5, g + 0.2, 40.5),
+		"lantern post": SurfaceHub.LANTERNS[0] + Vector3(0, g + 1.0, 0),
+		"sifter station": CampBuildings.SHED + Vector3(0, g + 0.6, -1.3),
+		"museum skeleton": Vector3(SurfaceHub.PEDESTAL_X[0], g + 1.6, SurfaceHub.PEDESTAL_Z),
+		"curator NPC": hub.npc_director.npcs["curator"].global_position + Vector3(0, 0.9, 0),
+		"tree trunk": nat.trees[0] + Vector3(0, 1.0, 0),
+		"boulder": nat.rocks[0] + Vector3(0, 0.3, 0),
+		"truck": Landmarks.TRUCK + Vector3(0, g + 1.0, 0),
+		"signpost": Landmarks.SIGNPOST + Vector3(0, g + 1.0, 0),
+		"boundary fence": Vector3(Landmarks.FENCE, g + 0.8, 10.0),
+	}
+	var missing: PackedStringArray = []
+	for k in props:
+		if not _solid_at(props[k]):
+			missing.append(k)
+	check(missing.is_empty(), "props are solid (%d checked, missing: %s)" % [props.size(), ", ".join(missing)])
+	# Walk straight at the Trading Post's west wall for a second: the player stops at it.
+	var wall_x: float = CampBuildings.TRADING.x - 2.95
+	await _walk(p, Vector3(wall_x - 3.0, 0.4, CampBuildings.TRADING.z), -PI * 0.5, 60)
+	check(p.global_position.x < wall_x - 0.3, "walking into a wall stops at it (x %.2f, wall %.2f)" % [p.global_position.x, wall_x])
+	# ...and at a tree trunk.
+	var tree := nat.trees[0]
+	await _walk(p, tree + Vector3(0, 0.9, 3.0), 0.0, 60)
+	check(p.global_position.z > tree.z + 0.4, "walking into a tree stops at its trunk (%.2f m away)" % (p.global_position.z - tree.z))
+
+
+# ---------------------------------------------------------------- no-dig zones
+
+func _no_dig_checks(p: PlayerController, w: VoxelWorld, hub: SurfaceHub) -> void:
+	GameData.dirt = {1: 0.0, 2: 0.0, 3: 0.0}
+	for spot in [["Camp path", Vector3(0, -0.8, 36)], ["Dino Museum", Vector3(22, -0.8, 47)], ["Expedition road", Vector3(-50, -0.8, Landmarks.ROAD_Z)],
+			["Tree roots", Vector3(roundf(hub.nature.trees[0].x), -1.0, roundf(hub.nature.trees[0].z))]]:
+		var at: Vector3 = spot[1]
+		var d0 := w.sample_density(at)
+		var res := w.dig(at, 1.2, 5.0, true)
+		var whole: bool = spot[0] != "Tree roots"   # the brush is wider than a tree's roots
+		check(w.zone_at(at) == spot[0] and res.protected and is_equal_approx(w.sample_density(at), d0) and (res.removed == 0.0 or not whole),
+			"no digging in protected zone: %s" % spot[0])
+	# A tunnel dug toward the Workshop from below stops under its edge.
+	var under := CampBuildings.WORKSHOP + Vector3(0, -6.0, 0)
+	var d_under := w.sample_density(under)
+	for i in 12:
+		w.dig(CampBuildings.WORKSHOP + Vector3(0, -6.0, -9.0 + i * 0.6), 1.6, 6.0, true)
+	check(is_equal_approx(w.sample_density(under), d_under), "tunnels can't undermine a building")
+	# The rest of the map is diggable, far from the old 64 m dig site too.
+	var open := 0
+	for at in [Vector3(70, -1, -70), Vector3(-60, -1, 60), Vector3(10, -1, 30), Vector3(85, -1, 85)]:
+		if w.zone_at(at) == "" and w.dig(at, 1.4, 2.0, false).removed > 0.0:
+			open += 1
+	check(open == 4, "surface digs anywhere outside zones (%d / 4)" % open)
+	# HUD feedback: blue brush, "No digging" prompt and a warning on click.
+	var toasts: Array[String] = []
+	var grab := func(t: String, _c: Color) -> void: toasts.append(t)
+	GameData.toast.connect(grab)
+	GameData.dirt = {1: 0.0, 2: 0.0, 3: 0.0}
+	p.global_position = Vector3(0, 0.35, 37)
+	p.velocity = Vector3.ZERO
+	p.rotation.y = 0.0
+	p.head.rotation.x = deg_to_rad(-80)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	p._warn_cd = 0.0
+	p._update_hover()
+	var tint := p.brush_color(p._dig_hit())
+	check(tint.b > 0.9 and tint.r < 0.5, "brush turns blue on protected ground")
+	check(main.hud._prompt.text == "No digging: Camp path", "HUD prompt names the zone: \"%s\"" % main.hud._prompt.text)
+	p._dig_once()
+	check(GameData.tank_total() == 0.0 and toasts.size() > 0 and toasts[-1].contains("Protected ground: Camp path"),
+		"click on a path warns and digs nothing: \"%s\"" % (toasts[-1] if toasts.size() > 0 else ""))
+	GameData.toast.disconnect(grab)
+
+
+# ---------------------------------------------------------------- living world
+
+func _living_world_checks(p: PlayerController, w: VoxelWorld, hub: SurfaceHub) -> void:
+	var nat: Nature = hub.nature
+	check(nat.trees.size() >= 60 and nat.rocks.size() >= 30, "trees (%d) and boulders (%d) placed" % [nat.trees.size(), nat.rocks.size()])
+	check(hub.has_node("Nature/PondWater") and hub.has_node("Landmarks/Truck") and hub.has_node("Landmarks/Signpost"), "pond, truck and signpost built")
+	# Grass over dug ground disappears.
+	var tuft: Vector3 = nat._cover_all[0][2].origin
+	var hidden0 := nat.cover_hidden
+	w.dig(tuft + Vector3(0, -0.3, 0), 1.6, 8.0, true)
+	check(nat.cover_hidden > hidden0, "ground cover removed where dug (%d hidden)" % nat.cover_hidden)
+	# Wildlife and weather.
+	var wl: Wildlife = hub.wildlife
+	check(wl.rabbits.size() == Wildlife.RABBITS and wl.birds.size() > 0 and wl.ducks.size() == 3 and wl.butterflies.size() > 0,
+		"wildlife spawned (%d rabbits, %d birds, %d butterflies, 3 ducks)" % [wl.rabbits.size(), wl.birds.size(), wl.butterflies.size()])
+	var rabbit: Node3D = wl.rabbits[0].node
+	var start := rabbit.position
+	p.global_position = start + Vector3(1.5, 0.9, 0)
+	p.velocity = Vector3.ZERO
+	var fled := false
+	for i in 90:
+		await get_tree().process_frame
+		fled = fled or wl.is_any_rabbit_fleeing()
+	check(fled and rabbit.position.distance_to(start) > 1.0, "rabbit bolts from the player (moved %.1f m)" % rabbit.position.distance_to(start))
+	var wx: Weather = hub.weather
+	wx.gust()
+	for i in 20:
+		wx._update_wind(0.2)
+	check(wx.wind > 1.8 and float(nat.foliage_mats[0].get_shader_parameter("wind")) > 1.8, "wind gust sways the trees (%.1f)" % wx.wind)

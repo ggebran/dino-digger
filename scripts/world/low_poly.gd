@@ -115,7 +115,91 @@ static func lantern_post(parent: Node3D, pos: Vector3) -> void:
 	parent.add_child(n)
 	var wood := mat(Color(0.35, 0.22, 0.1))
 	box(n, Vector3(0.14, 2.4, 0.14), wood, Vector3(0, 1.2, 0))
+	solid_cyl(n, 0.12, 2.4, Vector3(0, 1.2, 0))
 	box(n, Vector3(0.6, 0.1, 0.1), wood, Vector3(0.25, 2.35, 0))
 	box(n, Vector3(0.22, 0.3, 0.22), mat(Color(1.0, 0.7, 0.35), 0.5, 1.2), Vector3(0.48, 2.1, 0))
 	box(n, Vector3(0.28, 0.06, 0.28), mat(Color(0.15, 0.13, 0.12)), Vector3(0.48, 2.28, 0))
 	lamp(n, Vector3(0.48, 2.0, 0), 8.0, 1.0)
+
+
+## An invisible box collider (for props whose visible parts are several meshes).
+## Example: LowPoly.solid(n, Vector3(0.8, 0.8, 0.8), crate_pos) makes a crate solid.
+static func solid(parent: Node3D, size: Vector3, pos: Vector3, rot := Vector3.ZERO) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.position = pos
+	body.rotation_degrees = rot
+	var cs := CollisionShape3D.new()
+	var sh := BoxShape3D.new()
+	sh.size = size
+	cs.shape = sh
+	body.add_child(cs)
+	parent.add_child(body)
+	return body
+
+
+## An invisible upright cylinder collider (tree trunks, posts, barrels, fire rings).
+static func solid_cyl(parent: Node3D, radius: float, height: float, pos: Vector3) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.position = pos
+	var cs := CollisionShape3D.new()
+	var sh := CylinderShape3D.new()
+	sh.radius = radius
+	sh.height = height
+	cs.shape = sh
+	body.add_child(cs)
+	parent.add_child(body)
+	return body
+
+
+## Faceted boulder mesh: a low-poly sphere with every vertex pushed in or out
+## by a hash of its position, then flat-shaded (one normal per triangle).
+## The same seed always gives the same rock. Shared seam vertices get the same
+## push, so the surface never cracks open.
+static func rock_mesh(seed_value: int, color: Color) -> ArrayMesh:
+	var sm := SphereMesh.new()
+	sm.radius = 1.0
+	sm.height = 2.0
+	sm.radial_segments = 7
+	sm.rings = 5
+	var arr := sm.get_mesh_arrays()
+	var src: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+	var moved := PackedVector3Array()
+	for v in src:
+		var key := Vector3i((v * 100.0).round())
+		var h := hash(Vector4i(key.x, key.y, key.z, seed_value))
+		var k := 0.78 + float(h % 1000) / 1000.0 * 0.4
+		moved.append(Vector3(v.x * k, v.y * k * 0.72, v.z * k))
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	for t in range(0, idx.size(), 3):
+		var a := moved[idx[t]]
+		var b := moved[idx[t + 1]]
+		var c := moved[idx[t + 2]]
+		var n := (c - a).cross(b - a).normalized()
+		var shade := color.darkened(0.12 * float(hash(t + seed_value) % 3))
+		for p in [a, b, c]:
+			verts.append(p)
+			normals.append(n)
+			colors.append(shade)
+	var out := []
+	out.resize(Mesh.ARRAY_MAX)
+	out[Mesh.ARRAY_VERTEX] = verts
+	out[Mesh.ARRAY_NORMAL] = normals
+	out[Mesh.ARRAY_COLOR] = colors
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out)
+	return m
+
+
+## Flat material that takes its colour from the mesh's vertex colours.
+static func vcol_mat(rough := 0.9) -> StandardMaterial3D:
+	var key := "vcol|%.2f" % rough
+	if _mats.has(key):
+		return _mats[key]
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.roughness = rough
+	_mats[key] = m
+	return m
