@@ -9,7 +9,14 @@ func _ready() -> void:
 	add_child(main)
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://shots"))
 	await _frames(10)
+	await _frames(40)
+	_save("0_title")
+	main.hud._on_title_choice("new")
+	await _frames(10)
+	_save("0_help")
 	main.hud.close_modal()
+	GameData.notify("Collected Velociraptor Skull", Color.LIGHT_GREEN)
+	GameData.notify("Dirt Tank full! Sift it at camp", Color.ORANGE)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	var p: PlayerController = main.player
 	await _shot("1_spawn", Vector3(0, 0.35, 37), 0.0, -0.25)
@@ -43,6 +50,10 @@ func _shot(name: String, pos: Vector3, yaw: float, pitch: float) -> void:
 	p.rotation.y = yaw
 	p.head.rotation.x = pitch
 	await _frames(20)
+	_save(name)
+
+
+func _save(name: String) -> void:
 	var img := get_viewport().get_texture().get_image()
 	img.save_png("user://shots/%s.png" % name)
 	print("saved ", name)

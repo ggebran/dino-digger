@@ -51,7 +51,7 @@ func _ready() -> void:
 	hud.world = world
 	add_child(hud)
 	player.hud = hud
-	hud.open_modal("help")
+	hud.show_title()   # title screen; "New Expedition" opens the help window
 
 
 func _unhandled_input(event: InputEvent) -> void:
