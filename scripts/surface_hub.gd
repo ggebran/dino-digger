@@ -1,7 +1,9 @@
-## Surface Camp: flat ground around the dig site, plus the four stations.
+## Surface Camp: flat ground around the dig site, the camp buildings
+## (scripts/world/camp_buildings.gd), the stations inside them, the camp
+## NPCs (scripts/npc/) and the day/night Atmosphere (scripts/world/).
 ## Every station is a StaticBody3D tagged with a "station" meta value; the
-## player's interaction ray reads that tag. Example: looking at the crate and
-## pressing [E] finds meta "sell" and opens the Sell Box window.
+## player's interaction ray reads that tag. Example: looking at the counter in
+## the Trading Post and pressing [E] finds meta "sell" and opens the Sell Box.
 class_name SurfaceHub
 extends Node3D
 
@@ -10,17 +12,35 @@ const SPAWN := Vector3(0.0, 0.6, 37.0)
 const PEDESTAL_X := [10.0, 16.0, 22.0, 28.0, 34.0]
 const PEDESTAL_Z := 47.0
 
+## Banner colour per species, hung on the museum's back wall.
+const BANNERS := [Color(0.55, 0.2, 0.15), Color(0.25, 0.4, 0.25), Color(0.2, 0.3, 0.5), Color(0.5, 0.4, 0.15), Color(0.35, 0.15, 0.35)]
+
+var npc_director: NpcDirector
+var atmosphere: Atmosphere
 var _pedestals := {}   # species id -> {"ghost": [Node3D], "solid": [Node3D], "label": Label3D}
 
 
 func build() -> void:
 	_ground()
 	_bounds()
-	_station("sifter", Vector3(-9, GROUND_Y, 43), _sifter_model(), "SIFTING STATION\n[E] Sift dirt tank")
-	_station("sell", Vector3(-3.5, GROUND_Y, 45), _crate_model(), "SELL BOX\n[E] Sell valuables")
-	_station("workbench", Vector3(3.5, GROUND_Y, 45), _bench_model(), "UPGRADE WORKBENCH\n[E] Buy upgrades")
+	CampBuildings.sifting_shed(self, GROUND_Y)
+	CampBuildings.trading_post(self, GROUND_Y)
+	CampBuildings.workshop(self, GROUND_Y)
+	CampBuildings.campsite(self, GROUND_Y)
+	CampBuildings.paths_and_lanterns(self, GROUND_Y)
+	_station("sifter", CampBuildings.SHED + Vector3(0, GROUND_Y, -1.3), _sifter_model(), Vector3(2.2, 1.6, 1.6))
+	_station("sell", CampBuildings.TRADING + Vector3(0, GROUND_Y, -1.9), CampBuildings.sell_counter(), Vector3(3.2, 1.3, 0.9))
+	_station("workbench", CampBuildings.WORKSHOP + Vector3(-0.4, GROUND_Y, 0.3), _bench_model(), Vector3(2.2, 1.6, 1.2))
 	_museum()
 	_decor()
+	npc_director = NpcDirector.new()
+	npc_director.name = "NpcDirector"
+	add_child(npc_director)
+	npc_director.build(self, GROUND_Y)
+	atmosphere = Atmosphere.new()
+	atmosphere.name = "Atmosphere"
+	add_child(atmosphere)
+	atmosphere.setup(get_parent())
 	GameData.museum_changed.connect(_refresh_pedestal)
 	for s in GameData.SPECIES:
 		_refresh_pedestal(s.id)
@@ -92,8 +112,6 @@ func _ground() -> void:
 	_solid_box(Vector3(200, t, 68), Vector3(0, cy, 66), grass)
 	_solid_box(Vector3(68, t, 64), Vector3(-66, cy, 0), grass)
 	_solid_box(Vector3(68, t, 64), Vector3(66, cy, 0), grass)
-	# Dirt path from camp to the quarry.
-	_box(self, Vector3(3, 0.02, 6), _mat(Color(0.5, 0.4, 0.27)), Vector3(0, GROUND_Y + 0.01, 35))
 
 
 func _bounds() -> void:
@@ -104,18 +122,19 @@ func _bounds() -> void:
 
 # ---------------------------------------------------------------- stations
 
-func _station(tag: String, pos: Vector3, model: Node3D, text: String) -> StaticBody3D:
+## Stations are named by the painted sign on their building; the HUD shows
+## the "[E] ..." prompt when you look at one, so no floating labels.
+func _station(tag: String, pos: Vector3, model: Node3D, box_size: Vector3) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.position = pos
 	body.set_meta("station", tag)
 	body.add_child(model)
 	var cs := CollisionShape3D.new()
 	var sh := BoxShape3D.new()
-	sh.size = Vector3(2.2, 1.6, 1.6)
+	sh.size = box_size
 	cs.shape = sh
-	cs.position = Vector3(0, 0.8, 0)
+	cs.position = Vector3(0, box_size.y * 0.5, 0)
 	body.add_child(cs)
-	_label(body, text, Vector3(0, 2.4, 0))
 	add_child(body)
 	return body
 
@@ -161,8 +180,7 @@ func _bench_model() -> Node3D:
 
 func _museum() -> void:
 	var stone := _mat(Color(0.78, 0.76, 0.72))
-	_box(self, Vector3(30, 0.1, 8), _mat(Color(0.45, 0.43, 0.4)), Vector3(22, GROUND_Y + 0.05, PEDESTAL_Z))
-	_label(self, "DINO MUSEUM\n[E] at a pedestal to mount bones  ·  [M] Museum Guide", Vector3(22, 6.0, PEDESTAL_Z + 3.0))
+	CampBuildings.museum_hall(self, GROUND_Y, BANNERS)
 	var bone := FossilMeshBuilder.bone_material()
 	var ghost := FossilMeshBuilder.ghost_material()
 	for i in GameData.SPECIES.size():
@@ -246,7 +264,7 @@ func _decor() -> void:
 	while placed < 60:
 		var p := Vector3(rng.randf_range(-90, 90), GROUND_Y, rng.randf_range(-90, 90))
 		var in_dig := absf(p.x) < 36 and absf(p.z) < 36
-		var in_camp := p.x > -20 and p.x < 42 and p.z > 32 and p.z < 56
+		var in_camp := p.x > -25 and p.x < 42 and p.z > 32 and p.z < 58
 		if in_dig or in_camp:
 			continue
 		placed += 1
@@ -266,13 +284,3 @@ func _decor() -> void:
 		cone.radial_segments = 7
 		_mesh(t, cone, leaves, Vector3(0, h * 1.1, 0))
 		add_child(t)
-	# Camp tent and lantern post.
-	var tent := PrismMesh.new()
-	tent.size = Vector3(3, 2, 3)
-	_mesh(self, tent, _mat(Color(0.75, 0.45, 0.2)), Vector3(-15, GROUND_Y + 1, 40), Vector3(0, 90, 0))
-	var light := OmniLight3D.new()
-	light.position = Vector3(0, 3, 42)
-	light.light_color = Color(1, 0.8, 0.5)
-	light.omni_range = 16
-	light.light_energy = 1.2
-	add_child(light)

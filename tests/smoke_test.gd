@@ -35,6 +35,36 @@ func _ready() -> void:
 	var p: PlayerController = main.player
 	check(p.is_on_floor(), "player standing on ground at %s" % p.global_position)
 
+	# Menus: title at launch, pause / settings / resume, quit to title.
+	var hud: HudController = main.hud
+	var old_settings := GameSettings.values.duplicate()
+	check(hud.state == "title" and hud.title_screen.visible and not p.input_enabled, "title screen shown at launch, player frozen")
+	hud._on_title_choice("new")
+	check(hud.state == "play" and not hud.title_screen.visible and hud.modal_open, "New Expedition starts play with help window")
+	hud.close_modal()
+	hud.open_pause()
+	check(get_tree().paused and hud.pause_menu.visible and hud.state == "pause", "pause menu pauses the game")
+	hud._on_pause_choice("settings")
+	check(hud.settings_panel.visible, "settings panel opens from pause menu")
+	hud.settings_panel.sliders["fov"].value = 90.0
+	check(is_equal_approx(p.camera.fov, 90.0), "FOV slider changes camera (%.0f)" % p.camera.fov)
+	hud.settings_panel.sliders["master_volume"].value = 0.5
+	check(absf(AudioServer.get_bus_volume_db(0) - linear_to_db(0.5)) < 0.01, "volume slider changes master bus")
+	hud.settings_panel.sliders["mouse_sensitivity"].value = 2.0
+	check(is_equal_approx(GameSettings.look_speed(), 2.0 * GameSettings.BASE_MOUSE_SENS), "sensitivity slider changes look speed")
+	hud.settings_panel.close()
+	check(not hud.settings_panel.visible and FileAccess.file_exists(GameSettings.PATH), "settings close and save")
+	hud._on_pause_choice("resume")
+	check(not get_tree().paused and hud.state == "play" and not hud.pause_menu.visible, "resume unpauses")
+	hud.open_pause()
+	hud._on_pause_choice("title")
+	check(hud.state == "title" and hud.title_screen.visible and not get_tree().paused, "quit to title")
+	hud.close_modal()
+	check(hud.state == "play" and p.input_enabled, "back to play")
+	GameSettings.values = old_settings
+	GameSettings.apply()
+	GameSettings.save_settings()
+
 	# One left click (the real input path) digs AND fills the Dirt Tank.
 	main.hud.close_modal()
 	p.global_position = Vector3(8, 0.35, 8)
@@ -121,6 +151,42 @@ func _ready() -> void:
 	check(GameData.cash == 10000 - 450 - 150, "cash restored ($%d)" % GameData.cash)
 	check(absf(w.sample_density(Vector3(5, -2, 5)) - d_before) < 0.001, "terrain restored")
 	check(GameData.museum["raptor"][0], "museum restored")
+
+	# Camp buildings, NPCs and atmosphere.
+	var hub: SurfaceHub = main.hub
+	for b in ["SiftingShed", "TradingPost", "Workshop", "Museum"]:
+		check(hub.has_node(b), "building %s built" % b)
+	var npcs: Dictionary = hub.npc_director.npcs
+	check(npcs.size() == 3, "3 camp NPCs spawned")
+	var curator: CampNpc = npcs["curator"]
+	p.global_position = curator.global_position + Vector3(3.0, 0.9, -1.0)
+	p.velocity = Vector3.ZERO
+	for i in 40:
+		await get_tree().process_frame
+	var to_player := p.camera.global_position - curator.global_position
+	to_player.y = 0.0
+	var facing := -curator.global_transform.basis.z
+	check(facing.dot(to_player.normalized()) > 0.9, "curator turns to face the player")
+	GameData.backpack.clear()
+	GameData.add_to_backpack("fossil:raptor:1")
+	p.station_used.emit("museum:raptor")
+	await get_tree().process_frame
+	check(curator.is_speaking() and curator.last_line.contains("Velociraptor"), "curator reacts to mounted bone: \"%s\"" % curator.last_line)
+	p.station_used.emit("npc:mechanic")
+	check(npcs["mechanic"].is_speaking(), "talking to the mechanic: \"%s\"" % npcs["mechanic"].last_line)
+	var atmo: Atmosphere = hub.atmosphere
+	var t_before := atmo.time_of_day
+	var fog_surface := atmo._env.fog_density
+	p.global_position = Vector3(-9, -12.4, -5)
+	w.dig(Vector3(-9, -12, -5), 2.5, 9.0, true)
+	for i in 60:
+		await get_tree().process_frame
+	check(atmo.underground > 0.5 and atmo._env.fog_density > fog_surface * 4.0, "cave fog underground (%.3f vs %.3f)" % [atmo._env.fog_density, fog_surface])
+	check(atmo.time_of_day > t_before, "day/night clock advances (%s)" % atmo.clock_text())
+	atmo.time_of_day = 0.0
+	await get_tree().process_frame
+	check(atmo.is_night() and atmo._sun.light_energy < 0.3, "midnight is dark")
+	p.global_position = Vector3(0, 0.6, 37)
 
 	# HUD modals.
 	main.hud.open_modal("workbench")
