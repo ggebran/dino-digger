@@ -20,13 +20,15 @@ func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	var p: PlayerController = main.player
 	await _shot("1_spawn", Vector3(0, 0.35, 37), 0.0, -0.25)
-	await _shot("2_camp", Vector3(-1, 0.35, 36), PI + 0.15, -0.15)
+	await _shot("2_camp", Vector3(-3, 0.35, 34), PI + 0.35, -0.05)
+	await _shot("2b_camp_east", Vector3(14, 0.35, 34), PI - 0.2, -0.02)
 	for sid in ["raptor", "stego", "trike", "ptero", "trex"]:
 		for i in 5:
 			if sid != "trex" or i < 3:
 				GameData.museum[sid][i] = true
 		GameData.museum_changed.emit(sid)
 	await _shot("3_museum", Vector3(21, 0.35, 41), PI, -0.1)
+	await _shot("3b_museum_inside", Vector3(13, 0.35, 44.5), PI - 0.9, -0.05)
 	await _shot("4_quarry", Vector3(0, 0.35, 27), 0.0, -0.45)
 	# Tunnel: dig a corridor and stand in it.
 	var w: VoxelWorld = main.world
